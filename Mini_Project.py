@@ -302,7 +302,7 @@ from urllib.parse import quote_plus
 from sqlalchemy import create_engine
 
 username = "root"
-password = quote_plus("MykaifSQL@123")   
+password = quote_plus("Enter_your_password")   
 host = "localhost"
 port = 3306
 database = "bangalore_traffic_dataset"
