@@ -1,3 +1,7 @@
+import base64
+import hashlib
+import hmac
+from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -5,24 +9,366 @@ import streamlit as st
 from modules.data import get_clean_data
 from modules.metrics import calculate_kpis
 
-st.set_page_config(
-    page_title="Bangalore Traffic Intelligence",
-    page_icon="🚦",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-from modules.auth import require_login   # add with your other imports
-
-st.set_page_config(
-    page_title="Bangalore Traffic Intelligence",
-    page_icon="🚦",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
-require_login()   # add this line here
 # -------------------------------------------------------------------
-# LIGHT CORPORATE THEME — homepage only
+# PAGE CONFIG (must be the very first Streamlit command)
+# -------------------------------------------------------------------
+st.set_page_config(
+    page_title="Bangalore Traffic Intelligence",
+    page_icon="🚦",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+TRAFFIC_IMAGE_PATH = Path("assets/bangalore_traffic.jpg")
+
+
+# -------------------------------------------------------------------
+# AUTHENTICATION & REGISTRATION HELPERS
+# -------------------------------------------------------------------
+def _hash_password(password: str, salt: str = "bangalore-traffic-salt") -> str:
+    return hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000
+    ).hex()
+
+
+def _get_users() -> dict:
+    if "auth_users" not in st.session_state:
+        st.session_state["auth_users"] = {
+            "admin@traffic.in": {
+                "name": "Traffic Admin",
+                "password_hash": _hash_password("admin123"),
+            }
+        }
+    return st.session_state["auth_users"]
+
+
+def register_user(
+    full_name: str, email: str, password: str, confirm_password: str
+) -> tuple[bool, str]:
+    clean_name = full_name.strip()
+    clean_email = email.strip().lower()
+
+    if not clean_name or not clean_email or not password:
+        return False, "Please fill in Full Name, Email Address, and Password."
+    if "@" not in clean_email or "." not in clean_email.split("@")[-1]:
+        return False, "Please enter a valid email address."
+    if len(password) < 6:
+        return False, "Password must be at least 6 characters."
+    if password != confirm_password:
+        return False, "Passwords do not match."
+
+    users = _get_users()
+    if clean_email in users:
+        return False, "An account with this email already exists."
+
+    users[clean_email] = {
+        "name": clean_name,
+        "password_hash": _hash_password(password),
+    }
+    return True, "Account created! You can now log in."
+
+
+def verify_user(email: str, password: str) -> tuple[bool, str]:
+    clean_email = email.strip().lower()
+    user = _get_users().get(clean_email)
+    if not user:
+        return False, ""
+    if hmac.compare_digest(user["password_hash"], _hash_password(password)):
+        return True, user["name"]
+    return False, ""
+
+
+def _get_auth_css() -> str:
+    if TRAFFIC_IMAGE_PATH.exists():
+        encoded = base64.b64encode(TRAFFIC_IMAGE_PATH.read_bytes()).decode("utf-8")
+        bg_rule = f"""
+        background-image:
+            linear-gradient(180deg, rgba(235, 242, 252, 0.72) 0%, rgba(220, 232, 248, 0.55) 55%, rgba(16, 32, 56, 0.78) 100%),
+            url("data:image/jpeg;base64,{encoded}");
+        background-size: cover;
+        background-position: center;
+        background-attachment: fixed;
+        """
+    else:
+        bg_rule = """
+        background: linear-gradient(180deg, #EBF2FC 0%, #DCE8F8 60%, #162B4D 100%);
+        """
+
+    return f"""
+    <style>
+        [data-testid="stAppViewContainer"] {{
+            {bg_rule}
+        }}
+        [data-testid="stHeader"] {{
+            background: transparent;
+        }}
+        [data-testid="stSidebar"] {{
+            display: none;
+        }}
+        .block-container {{
+            max-width: 1280px;
+            padding-top: 1.2rem;
+            padding-bottom: 4.5rem;
+        }}
+        .auth-topbar {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 12px 18px 12px;
+        }}
+        .brand-wrap {{
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }}
+        .brand-title {{
+            font-size: 1.65rem;
+            font-weight: 800;
+            line-height: 1.1;
+            color: #132238;
+        }}
+        .brand-tagline {{
+            font-size: 0.92rem;
+            font-weight: 600;
+            color: #1E3A5F;
+            margin-top: 2px;
+        }}
+        .top-pillars {{
+            font-size: 0.92rem;
+            font-weight: 600;
+            color: #182A45;
+            background: rgba(255, 255, 255, 0.78);
+            padding: 6px 14px;
+            border-radius: 999px;
+            backdrop-filter: blur(6px);
+        }}
+        div[data-testid="stVerticalBlock"]:has(> div.auth-card-marker) {{
+            background: rgba(255, 255, 255, 0.96);
+            border-radius: 20px;
+            padding: 24px 28px 28px 28px;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.85);
+        }}
+        .col-heading {{
+            font-size: 1.35rem;
+            font-weight: 750;
+            color: #16243B;
+            margin-bottom: 2px;
+        }}
+        .col-sub {{
+            font-size: 0.88rem;
+            color: #64748B;
+            margin-bottom: 16px;
+        }}
+        .login-submit button {{
+            width: 100%;
+            background-color: #1D63DC !important;
+            color: #FFFFFF !important;
+            border: none !important;
+            border-radius: 8px !important;
+            padding: 0.55rem 1rem !important;
+            font-weight: 650 !important;
+        }}
+        .login-submit button:hover {{
+            background-color: #154FB8 !important;
+        }}
+        .register-submit button {{
+            width: 100%;
+            background-color: #26A65B !important;
+            color: #FFFFFF !important;
+            border: none !important;
+            border-radius: 8px !important;
+            padding: 0.55rem 1rem !important;
+            font-weight: 650 !important;
+        }}
+        .register-submit button:hover {{
+            background-color: #1E8A4B !important;
+        }}
+        .auth-footer-bar {{
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(13, 27, 48, 0.92);
+            color: #FFFFFF;
+            padding: 10px 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.86rem;
+            z-index: 999;
+            backdrop-filter: blur(8px);
+        }}
+        .footer-features {{
+            display: flex;
+            gap: 28px;
+            flex-wrap: wrap;
+        }}
+        .footer-script {{
+            font-family: Georgia, serif;
+            font-style: italic;
+            font-size: 1.35rem;
+            color: #F8FAFC;
+        }}
+    </style>
+    """
+
+
+def require_login() -> None:
+    if st.session_state.get("authenticated_user"):
+        return
+
+    st.markdown(_get_auth_css(), unsafe_allow_html=True)
+
+    # Top Header
+    st.markdown(
+        """
+        <div class="auth-topbar">
+            <div class="brand-wrap">
+                <div style="font-size:2.1rem;">🏛️</div>
+                <div>
+                    <div class="brand-title">Bangalore<br>Traffic Intelligence</div>
+                    <div class="brand-tagline">Smarter Traffic. Safer Bengaluru.</div>
+                </div>
+            </div>
+            <div class="top-pillars">📊 Analyze • Predict • Plan</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Single-View Centered Card (toggles between Login and Register)
+    _, center_col, _ = st.columns([0.22, 0.56, 0.22])
+    with center_col:
+        with st.container():
+            st.markdown('<div class="auth-card-marker"></div>', unsafe_allow_html=True)
+
+            active_tab = st.session_state.get("auth_active_tab", "login")
+            btn_left, btn_right = st.columns(2)
+
+            with btn_left:
+                if st.button(
+                    "👤 Login",
+                    use_container_width=True,
+                    type="primary" if active_tab == "login" else "secondary",
+                    key="btn_tab_login",
+                ):
+                    st.session_state["auth_active_tab"] = "login"
+                    st.rerun()
+
+            with btn_right:
+                if st.button(
+                    "👤+ Register",
+                    use_container_width=True,
+                    type="primary" if active_tab == "register" else "secondary",
+                    key="btn_tab_register",
+                ):
+                    st.session_state["auth_active_tab"] = "register"
+                    st.rerun()
+
+            st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+
+            flash_msg = st.session_state.pop("auth_flash", None)
+            if flash_msg:
+                st.success(flash_msg)
+
+            if active_tab == "login":
+                st.markdown('<div class="col-heading">Welcome Back!</div>', unsafe_allow_html=True)
+                st.markdown('<div class="col-sub">Login to access your dashboard</div>', unsafe_allow_html=True)
+
+                with st.form("login_form", clear_on_submit=False):
+                    login_email = st.text_input(
+                        "Email Address",
+                        placeholder="✉  Email Address",
+                        key="login_email_input",
+                    )
+                    login_password = st.text_input(
+                        "Password",
+                        type="password",
+                        placeholder="🔒  Password",
+                        key="login_password_input",
+                    )
+
+                    st.markdown('<div class="login-submit">', unsafe_allow_html=True)
+                    login_clicked = st.form_submit_button("➔ Login")
+                    st.markdown("</div>", unsafe_allow_html=True)
+
+                    if login_clicked:
+                        ok, user_name = verify_user(login_email, login_password)
+                        if ok:
+                            st.session_state["authenticated_user"] = login_email.strip().lower()
+                            st.session_state["authenticated_name"] = user_name
+                            st.rerun()
+                        else:
+                            st.error("Invalid email or password.")
+
+                if st.button("Forgot Password?", type="secondary", key="btn_forgot_password"):
+                    st.info("Default demo login: admin@traffic.in / admin123")
+
+            else:
+                st.markdown('<div class="col-heading">Create Account</div>', unsafe_allow_html=True)
+                st.markdown('<div class="col-sub">Register to explore our traffic insights</div>', unsafe_allow_html=True)
+
+                with st.form("register_form", clear_on_submit=True):
+                    reg_name = st.text_input(
+                        "Full Name",
+                        placeholder="👤  Full Name",
+                        key="reg_name_input",
+                    )
+                    reg_email = st.text_input(
+                        "Email Address",
+                        placeholder="✉  Email Address",
+                        key="reg_email_input",
+                    )
+                    reg_password = st.text_input(
+                        "Password",
+                        type="password",
+                        placeholder="🔒  Password",
+                        key="reg_password_input",
+                    )
+                    reg_confirm = st.text_input(
+                        "Confirm Password",
+                        type="password",
+                        placeholder="🔒  Confirm Password",
+                        key="reg_confirm_input",
+                    )
+
+                    st.markdown('<div class="register-submit">', unsafe_allow_html=True)
+                    reg_clicked = st.form_submit_button("👤+ Register")
+                    st.markdown("</div>", unsafe_allow_html=True)
+
+                    if reg_clicked:
+                        ok, msg = register_user(reg_name, reg_email, reg_password, reg_confirm)
+                        if ok:
+                            st.session_state["auth_flash"] = msg
+                            st.session_state["auth_active_tab"] = "login"
+                            st.rerun()
+                        else:
+                            st.error(msg)
+
+    # Bottom Feature Strip
+    st.markdown(
+        """
+        <div class="auth-footer-bar">
+            <div class="footer-features">
+                <div>🚗 <b>Real-Time Traffic Analysis</b></div>
+                <div>🛡️ <b>Accident Insights & Safety Alerts</b></div>
+                <div>📈 <b>Data-Driven Urban Planning</b></div>
+            </div>
+            <div class="footer-script">Bengaluru</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.stop()
+
+
+# Enforce login before rendering the dashboard
+require_login()
+
+# -------------------------------------------------------------------
+# LIGHT CORPORATE THEME — homepage dashboard
 # -------------------------------------------------------------------
 st.markdown(
     """
@@ -130,29 +476,53 @@ st.markdown(
 )
 
 # -------------------------------------------------------------------
-# HEADER
+# SIDEBAR USER INFO & LOGOUT
 # -------------------------------------------------------------------
-st.markdown(
-    """
-    <div class="hero">
-        <div class="hero-kicker">Urban mobility • Safety intelligence</div>
-        <div class="hero-title">Bangalore Traffic Intelligence</div>
-        <p class="hero-copy">
-            Explore traffic conditions, understand accident patterns and uncover
-            data-led insights across Bangalore.
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+with st.sidebar:
+    user_display = st.session_state.get("authenticated_name") or st.session_state.get("authenticated_user")
+    st.caption(f"Signed in as **{user_display}**")
+    if st.button("Log out", use_container_width=True):
+        st.session_state.pop("authenticated_user", None)
+        st.session_state.pop("authenticated_name", None)
+        st.rerun()
 
+# -------------------------------------------------------------------
+# HEADER WITH BANGALORE TRAFFIC IMAGE
+# -------------------------------------------------------------------
+hero_left, hero_right = st.columns([1.45, 1.0])
+with hero_left:
+    st.markdown(
+        """
+        <div class="hero">
+            <div class="hero-kicker">Urban mobility • Safety intelligence</div>
+            <div class="hero-title">Bangalore Traffic Intelligence</div>
+            <p class="hero-copy">
+                Explore traffic conditions, understand accident patterns and uncover
+                data-led insights across Bangalore.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with hero_right:
+    if TRAFFIC_IMAGE_PATH.exists():
+        st.image(
+            str(TRAFFIC_IMAGE_PATH),
+            caption="Bengaluru corridor traffic snapshot",
+            use_container_width=True,
+        )
+    else:
+        st.info("Place your Bangalore traffic image at `assets/bangalore_traffic.jpg` to display it here and on the login background.")
+
+# -------------------------------------------------------------------
+# MAIN DASHBOARD
+# -------------------------------------------------------------------
 try:
     df = get_clean_data().copy()
     if df.empty:
         st.warning("The selected dataset is empty. Upload a dataset from Data Management.")
         st.stop()
 
-    # Normalize date safely for homepage filtering and trends.
     if "date" in df.columns:
         df["date"] = pd.to_datetime(df["date"], errors="coerce", dayfirst=True)
 
@@ -201,7 +571,8 @@ try:
                 key="home_areas",
                 placeholder="Choose areas",
             )
-        filtered = filtered[filtered["area"].astype(str).isin(selected_areas)]
+        if selected_areas:
+            filtered = filtered[filtered["area"].astype(str).isin(selected_areas)]
 
     if "primary_cause" in df.columns:
         cause_options = sorted(
@@ -215,7 +586,8 @@ try:
                 key="home_causes",
                 placeholder="Choose causes",
             )
-        filtered = filtered[filtered["primary_cause"].astype(str).isin(selected_causes)]
+        if selected_causes:
+            filtered = filtered[filtered["primary_cause"].astype(str).isin(selected_causes)]
 
     with filter_cols[3]:
         st.write("")
@@ -231,9 +603,9 @@ try:
         st.stop()
 
     # ----------------------------------------------------------------
-    # KPI SUMMARY — values are calculated from the filtered records.
+    # KPI SUMMARY
     # ----------------------------------------------------------------
-    k = calculate_kpis(filtered)
+    _ = calculate_kpis(filtered)
     total_records = len(filtered)
     total_accidents = int(filtered["accident_count"].sum()) if "accident_count" in filtered else 0
     fatalities = int(filtered["fatalities"].sum()) if "fatalities" in filtered else 0
@@ -251,7 +623,6 @@ try:
     k3.metric("Fatalities", f"{fatalities:,}")
     k4.metric("Areas covered", f"{areas_count:,}")
 
-    # Small context row makes the difference between rows and accidents explicit.
     coverage = ""
     if "date" in filtered.columns and filtered["date"].notna().any():
         coverage = (
@@ -392,7 +763,9 @@ try:
                     .sort_values("accident_hour")
                 )
                 if not hour_data.empty:
-                    hour_data["hour_label"] = hour_data["accident_hour"].astype(int).astype(str).str.zfill(2) + ":00"
+                    hour_data["hour_label"] = (
+                        hour_data["accident_hour"].astype(int).astype(str).str.zfill(2) + ":00"
+                    )
                     fig_hour = px.bar(
                         hour_data,
                         x="hour_label",
