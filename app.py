@@ -487,32 +487,21 @@ with st.sidebar:
         st.rerun()
 
 # -------------------------------------------------------------------
-# HEADER WITH BANGALORE TRAFFIC IMAGE
+# HEADER (no image, full width)
 # -------------------------------------------------------------------
-hero_left, hero_right = st.columns([1.45, 1.0])
-with hero_left:
-    st.markdown(
-        """
-        <div class="hero">
-            <div class="hero-kicker">Urban mobility • Safety intelligence</div>
-            <div class="hero-title">Bangalore Traffic Intelligence</div>
-            <p class="hero-copy">
-                Explore traffic conditions, understand accident patterns and uncover
-                data-led insights across Bangalore.
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-with hero_right:
-    if TRAFFIC_IMAGE_PATH.exists():
-        st.image(
-            str(TRAFFIC_IMAGE_PATH),
-            caption="Bengaluru corridor traffic snapshot",
-            use_container_width=True,
-        )
-    else:
-        st.info("Place your Bangalore traffic image at `assets/bangalore_traffic.jpg` to display it here and on the login background.")
+st.markdown(
+    """
+    <div class="hero">
+        <div class="hero-kicker">Urban mobility • Safety intelligence</div>
+        <div class="hero-title">Bangalore Traffic Intelligence</div>
+        <p class="hero-copy">
+            Explore traffic conditions, understand accident patterns and uncover
+            data-led insights across Bangalore.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # -------------------------------------------------------------------
 # MAIN DASHBOARD
@@ -871,6 +860,6 @@ try:
 except Exception as e:
     st.error(f"Unable to load the dataset: {e}")
     st.caption(
-        "Confirm that data/bangalore_traffic_master.csv exists, or upload a dataset "
+        "Confirm that data/bangalore_traaffic_master.csv exists, or upload a dataset "
         "from the Data Management page. Existing project pages and analytics are unchanged."
     )
